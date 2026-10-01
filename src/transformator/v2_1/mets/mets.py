@@ -38,28 +38,28 @@ class METS(BaseModel):
     administrative_metadata: Path | None
     representations: list[Path]
 
-    @property
-    def content_partner(self) -> sippy.ContentPartner:
-        """
-        Gets the CP from the METS agents.
-        """
-        archivist = [
-            agent
-            for agent in self.agents
-            if agent.role == "ARCHIVIST" and agent.type == "ORGANIZATION"
-        ]
-        if len(archivist) != 1:
-            raise TransformatorError("No archivist agent found in METS")
-        note = archivist[0].note
-        if not isinstance(note, sippy.EARKNote):
-            raise TransformatorError("Archivist note must be an e-ark note")
 
-        archivist_name = archivist[0].name
-        return sippy.ContentPartner(
-            identifier=note.value,
-            pref_label=sippy.UniqueLangStrings.codes(nl=archivist_name),
-            name=sippy.UniqueLangStrings.codes(nl=archivist_name),
-        )
+def content_partner(agents: list[sippy.METSAgent]) -> sippy.ContentPartner:
+    """
+    Gets the CP from the METS agents.
+    """
+    archivist = [
+        agent
+        for agent in agents
+        if agent.role == "ARCHIVIST" and agent.type == "ORGANIZATION"
+    ]
+    if len(archivist) != 1:
+        raise TransformatorError("No archivist agent found in METS")
+    note = archivist[0].note
+    if not isinstance(note, sippy.EARKNote):
+        raise TransformatorError("Archivist note must be an e-ark note")
+
+    archivist_name = archivist[0].name
+    return sippy.ContentPartner(
+        identifier=note.value,
+        pref_label=sippy.UniqueLangStrings.codes(nl=archivist_name),
+        name=sippy.UniqueLangStrings.codes(nl=archivist_name),
+    )
 
 
 def parse_mets(mets_path: Path) -> METS:

@@ -1,17 +1,14 @@
-from functools import partial
-
-import sippy
-
 from ..mets.mets import OtherContentInformationType
 
 from ..models import mets
+from ..nodes import Nodes
 from ..utils import TransformatorError
 
 from .mods import parse_mods
 from .dc_schema import parse_dc_schema
 
 
-def parse_descriptive(mets_info: mets.METS) -> partial[sippy.IntellectualEntity]:
+def parse_descriptive(mets_info: mets.METS) -> Nodes:
     descriptive_metdata_path = mets_info.descriptive_metadata
     if descriptive_metdata_path is None:
         raise TransformatorError(

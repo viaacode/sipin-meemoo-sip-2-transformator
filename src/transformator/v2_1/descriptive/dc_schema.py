@@ -1,358 +1,226 @@
 from pathlib import Path
 from functools import partial
 
-from pydantic.dataclasses import dataclass
-
 import sippy
 
 from ..utils import TransformatorError
 from ..models import dcs
+from ..nodes import Nodes
 
 
-def parse_dc_schema(path: Path) -> partial[sippy.IntellectualEntity]:
-    dc_plus_schema = dcs.DCPlusSchema.from_xml(path)
-    tf = DCSchemaTransformator(dc_plus_schema)
+def parse_dc_schema(path: Path) -> Nodes:
+    """
+    Parse a dc+schema descriptive metadata file into a partial intellectual entity.
 
-    return partial(
+    The partial is keyed by dcterms:identifier, which holds the UUID of the
+    intellectual entity in the package PREMIS file.
+    """
+    dc = dcs.DCPlusSchema.from_xml(path)
+
+    entity = partial(
         sippy.IntellectualEntity,
-        name=tf.title,
-        alternative_name=tf.alternative,
-        duration=tf.extent,
-        available=tf.available,
-        description=tf.description,
-        abstract=tf.abstract,
-        date_created=tf.created,
-        date_published=tf.issued,
-        publisher=tf.publisher,
-        creator=tf.creator,
-        contributor=tf.contributor,
-        spatial=tf.spatial,
-        temporal=tf.temporal,
-        keywords=tf.subject,
-        in_language=tf.in_language,
-        license=tf.license,
-        copyright_holder=tf.copyright_holder,
-        rights=tf.rights,
-        type=tf.type,
-        format=tf.format,
-        height=tf.height,
-        width=tf.width,
-        depth=tf.depth,
-        weight=tf.weight,
-        art_medium=tf.art_medium,
-        artform=tf.artform,
-        schema_is_part_of=tf.schema_is_part_of,
-        credit_text=tf.credit_text,
-        castmembers=tf.castmember,
+        name=to_unique_lang_strings(dc.title),
+        alternative_name=optional_lang_strings(dc.alternative),
+        duration=sippy.Duration(value=dc.extent) if dc.extent is not None else None,
+        available=(
+            sippy.DateTime(value=dc.available) if dc.available is not None else None
+        ),
+        description=optional_unique_lang_strings(dc.description),
+        abstract=optional_unique_lang_strings(dc.abstract),
+        # TODO: check all EDTF levels in transformator
+        date_created=to_sippy_edtf(dc.created),
+        date_published=to_sippy_edtf(dc.issued) if dc.issued is not None else None,
+        publisher=[role(r) for r in dc.publisher],
+        creator=[role(r) for r in dc.creator],
+        contributor=[role(r) for r in dc.contributor],
+        spatial=[
+            sippy.Place(name=sippy.UniqueLangStrings.codes(nl=s)) for s in dc.spatial
+        ],
+        temporal=optional_lang_strings(dc.temporal),
+        keywords=optional_lang_strings(dc.subject),
+        in_language=dc.language,
+        license=[license(lic) for lic in dc.license],
+        copyright_holder=copyright_holder(dc),
+        rights=optional_lang_strings(dc.rights),
+        type=entity_type(dc.type),
+        format=sippy.String(value=dc.format),
+        height=quantitative_value(dc.height),
+        width=quantitative_value(dc.width),
+        depth=quantitative_value(dc.depth),
+        weight=quantitative_value(dc.weight),
+        art_medium=optional_lang_strings(dc.art_medium),
+        artform=optional_lang_strings(dc.artform),
+        schema_is_part_of=[creative_work(cw) for cw in dc.is_part_of],
+        credit_text=optional_lang_strings(dc.credit_text),
+        castmembers=castmembers(dc.actors),
         # Other
         has_part=[],
         is_part_of=[],
         relationship=[],
-        genre=tf.genre,
+        genre=optional_lang_strings(dc.genre),
         # Bibliographic descriptive metadata
         number_of_pages=None,
         page_number=None,
         issue_number=None,
     )
+    return {dc.identifier: entity}
 
 
-@dataclass
-class DCSchemaTransformator:
-    """
-    Transforms the dc+schema model to SIP.py objects
-    """
+def license(license: str) -> sippy.Concept:
+    return sippy.Concept(
+        id="https://data.hetarchief.be/id/license/" + license,
+        pref_label=sippy.UniqueLangStrings.codes(nl=license),
+    )
 
-    dc_plus_schema: dcs.DCPlusSchema
 
-    @property
-    def title(self) -> sippy.UniqueLangStrings:
-        return to_unique_lang_strings(self.dc_plus_schema.title)
+def copyright_holder(
+    dc: dcs.DCPlusSchema,
+) -> list[sippy.Thing | sippy.AnyOrganization | sippy.Person]:
+    if len(dc.rights_holder) == 0:
+        return []
+    return [sippy.Thing(name=to_unique_lang_strings(dc.rights_holder))]
 
-    @property
-    def alternative(self) -> sippy.LangStrings | None:
-        if len(self.dc_plus_schema.alternative) == 0:
-            return None
-        return to_lang_strings(self.dc_plus_schema.alternative)
 
-    @property
-    def available(self) -> sippy.DateTime | None:
-        if self.dc_plus_schema.available is None:
-            return None
-        return sippy.DateTime(value=self.dc_plus_schema.available)
-
-    @property
-    def description(self) -> sippy.UniqueLangStrings | None:
-        if len(self.dc_plus_schema.description) == 0:
-            return None
-        return to_unique_lang_strings(self.dc_plus_schema.description)
-
-    @property
-    def abstract(self) -> sippy.UniqueLangStrings | None:
-        if len(self.dc_plus_schema.abstract) == 0:
-            return None
-        return to_unique_lang_strings(self.dc_plus_schema.abstract)
-
-    @property
-    def created(self) -> sippy.EDTF:
-        # TODO: check all EDTF levels in transformator
-        return to_sippy_edtf(self.dc_plus_schema.created)
-
-    @property
-    def issued(self) -> sippy.EDTF | None:
-        if self.dc_plus_schema.issued is None:
-            return None
-        return to_sippy_edtf(self.dc_plus_schema.issued)
-
-    @property
-    def publisher(self) -> list[sippy.Role]:
-        return [self.role(role) for role in self.dc_plus_schema.publisher]
-
-    @property
-    def creator(self) -> list[sippy.Role]:
-        return [self.role(role) for role in self.dc_plus_schema.creator]
-
-    @property
-    def contributor(self) -> list[sippy.Role]:
-        return [self.role(role) for role in self.dc_plus_schema.contributor]
-
-    @property
-    def spatial(self) -> list[sippy.Place]:
-        return [
-            sippy.Place(name=sippy.UniqueLangStrings.codes(nl=s))
-            for s in self.dc_plus_schema.spatial
-        ]
-
-    @property
-    def temporal(self) -> sippy.LangStrings | None:
-        if len(self.dc_plus_schema.temporal) == 0:
-            return None
-        return to_lang_strings(self.dc_plus_schema.temporal)
-
-    @property
-    def subject(self) -> sippy.LangStrings | None:
-        if len(self.dc_plus_schema.subject) == 0:
-            return None
-        return to_lang_strings(self.dc_plus_schema.subject)
-
-    @property
-    def in_language(self) -> list[str]:
-        return self.dc_plus_schema.language
-
-    @property
-    def license(self) -> list[sippy.Concept | sippy.URIRef[sippy.License]]:
-        return [
-            sippy.Concept(
-                id="https://data.hetarchief.be/id/license/" + license,
-                pref_label=sippy.UniqueLangStrings.codes(nl=license),
-            )
-            for license in self.dc_plus_schema.license
-        ]
-
-    @property
-    def copyright_holder(
-        self,
-    ) -> list[sippy.Thing | sippy.AnyOrganization | sippy.Person]:
-        if len(self.dc_plus_schema.rights_holder) == 0:
-            return []
-        return [
-            sippy.Thing(name=to_unique_lang_strings(self.dc_plus_schema.rights_holder))
-        ]
-
-    @property
-    def rights(self) -> sippy.LangStrings | None:
-        if len(self.dc_plus_schema.rights) == 0:
-            return None
-        return to_lang_strings(self.dc_plus_schema.rights)
-
-    @property
-    def type(self) -> sippy.EntityClass:
-        type = self.dc_plus_schema.type
-        type_iri = "haDes:" + type
-        entity_classes = [c.value for c in sippy.EntityClass]
-        if type_iri not in entity_classes:
-            raise TransformatorError(
-                f"dcterms:type must be the local part of one of {entity_classes}"
-            )
-        return sippy.EntityClass(type_iri)
-
-    @property
-    def format(self) -> sippy.String:
-        return sippy.String(value=self.dc_plus_schema.format)
-
-    @property
-    def height(self) -> sippy.QuantitativeValue | None:
-        return self.quantitive_value(self.dc_plus_schema.height)
-
-    @property
-    def width(self):
-        return self.quantitive_value(self.dc_plus_schema.width)
-
-    @property
-    def depth(self):
-        return self.quantitive_value(self.dc_plus_schema.depth)
-
-    @property
-    def weight(self):
-        return self.quantitive_value(self.dc_plus_schema.weight)
-
-    @property
-    def art_medium(self) -> sippy.LangStrings | None:
-        if len(self.dc_plus_schema.art_medium) == 0:
-            return None
-        return to_lang_strings(self.dc_plus_schema.art_medium)
-
-    @property
-    def artform(self) -> sippy.LangStrings | None:
-        if len(self.dc_plus_schema.artform) == 0:
-            return None
-        return to_lang_strings(self.dc_plus_schema.artform)
-
-    @property
-    def schema_is_part_of(self) -> list[sippy.AnyCreativeWork | sippy.BroadcastEvent]:
-        return [self.creative_work(cw) for cw in self.dc_plus_schema.is_part_of]
-
-    @property
-    def credit_text(self) -> sippy.LangStrings | None:
-        if len(self.dc_plus_schema.credit_text) == 0:
-            return None
-        return to_lang_strings(self.dc_plus_schema.credit_text)
-
-    @property
-    def extent(self) -> sippy.Duration | None:
-        if self.dc_plus_schema.extent is None:
-            return None
-        return sippy.Duration(value=self.dc_plus_schema.extent)
-
-    def role(self, role: dcs.Creator | dcs.Publisher | dcs.Contributor) -> sippy.Role:
-        is_person = role.birth_date or role.death_date
-        if is_person:
-            member = sippy.Person(
-                name=to_unique_lang_strings(role.name),
-                birth_date=(
-                    sippy.EDTF_level1(value=role.birth_date.text)
-                    if role.birth_date
-                    else None
-                ),
-                death_date=(
-                    sippy.EDTF_level1(value=role.death_date.text)
-                    if role.death_date
-                    else None
-                ),
-            )
-        else:
-            member = sippy.Thing(name=to_unique_lang_strings(role.name))
-
-        match role:
-            case dcs.Contributor():
-                default_role_name = "Bijdrager"
-            case dcs.Publisher():
-                default_role_name = "Publisher"
-            case dcs.Creator():
-                default_role_name = "Maker"
-            case _:
-                raise AssertionError(
-                    "Role should be creator, publisher or contributor."
-                )
-        role_name = role.role_name if role.role_name else default_role_name
-
-        return sippy.Role(
-            role_name=role_name,
-            creator=member if isinstance(role, dcs.Creator) else None,
-            publisher=member if isinstance(role, dcs.Publisher) else None,
-            contributor=member if isinstance(role, dcs.Contributor) else None,
-            name=sippy.UniqueLangStrings.codes(nl=role_name),
+def entity_type(type: str) -> sippy.EntityClass:
+    type_iri = "haDes:" + type
+    entity_classes = [c.value for c in sippy.EntityClass]
+    if type_iri not in entity_classes:
+        raise TransformatorError(
+            f"dcterms:type must be the local part of one of {entity_classes}"
         )
+    return sippy.EntityClass(type_iri)
 
-    def quantitive_value(
-        self, measurement: dcs._Measurement | None
-    ) -> sippy.QuantitativeValue | None:
-        if measurement is None:
-            return None
 
-        match measurement.unit_text:
-            case "mm":
-                unit_code = "MMT"
-            case "cm":
-                unit_code = "CMT"
-            case "m":
-                unit_code = "MTR"
-            case "kg":
-                unit_code = "KGM"
-
-        return sippy.QuantitativeValue(
-            value=sippy.Float(value=float(measurement.value)),
-            unit_text=measurement.unit_text,
-            unit_code=unit_code,
-            name=sippy.UniqueLangStrings.codes(nl="Quantitative Value"),
+def role(role: dcs.Creator | dcs.Publisher | dcs.Contributor) -> sippy.Role:
+    is_person = role.birth_date or role.death_date
+    if is_person:
+        member = sippy.Person(
+            name=to_unique_lang_strings(role.name),
+            birth_date=(
+                sippy.EDTF_level1(value=role.birth_date.text)
+                if role.birth_date
+                else None
+            ),
+            death_date=(
+                sippy.EDTF_level1(value=role.death_date.text)
+                if role.death_date
+                else None
+            ),
         )
+    else:
+        member = sippy.Thing(name=to_unique_lang_strings(role.name))
 
-    def creative_work(
-        self, sip_creative_work: dcs.AnyCreativeWork | dcs.BroadcastEvent
-    ) -> sippy.AnyCreativeWork | sippy.BroadcastEvent:
-        name = to_unique_lang_strings(sip_creative_work.name)
-        match sip_creative_work:
-            case dcs.BroadcastEvent():
-                return sippy.BroadcastEvent(name=name)
-            case dcs.Episode():
-                return sippy.Episode(name=name, has_part=[])
-            case dcs.ArchiveComponent():
-                has_part_names = [
-                    to_unique_lang_strings(has_part.name)
+    match role:
+        case dcs.Contributor():
+            default_role_name = "Bijdrager"
+        case dcs.Publisher():
+            default_role_name = "Publisher"
+        case dcs.Creator():
+            default_role_name = "Maker"
+        case _:
+            raise AssertionError("Role should be creator, publisher or contributor.")
+    role_name = role.role_name if role.role_name else default_role_name
+
+    return sippy.Role(
+        role_name=role_name,
+        creator=member if isinstance(role, dcs.Creator) else None,
+        publisher=member if isinstance(role, dcs.Publisher) else None,
+        contributor=member if isinstance(role, dcs.Contributor) else None,
+        name=sippy.UniqueLangStrings.codes(nl=role_name),
+    )
+
+
+def quantitative_value(
+    measurement: dcs._Measurement | None,
+) -> sippy.QuantitativeValue | None:
+    if measurement is None:
+        return None
+
+    match measurement.unit_text:
+        case "mm":
+            unit_code = "MMT"
+        case "cm":
+            unit_code = "CMT"
+        case "m":
+            unit_code = "MTR"
+        case "kg":
+            unit_code = "KGM"
+
+    return sippy.QuantitativeValue(
+        value=sippy.Float(value=float(measurement.value)),
+        unit_text=measurement.unit_text,
+        unit_code=unit_code,
+        name=sippy.UniqueLangStrings.codes(nl="Quantitative Value"),
+    )
+
+
+def creative_work(
+    sip_creative_work: dcs.AnyCreativeWork | dcs.BroadcastEvent,
+) -> sippy.AnyCreativeWork | sippy.BroadcastEvent:
+    name = to_unique_lang_strings(sip_creative_work.name)
+    match sip_creative_work:
+        case dcs.BroadcastEvent():
+            return sippy.BroadcastEvent(name=name)
+        case dcs.Episode():
+            return sippy.Episode(name=name, has_part=[])
+        case dcs.ArchiveComponent():
+            return sippy.ArchiveComponent(
+                name=name,
+                has_part=[
+                    sippy.ArchiveComponent(
+                        name=to_unique_lang_strings(has_part.name),
+                        has_part=[],
+                    )
                     for has_part in sip_creative_work.has_part
-                ]
-                return sippy.ArchiveComponent(
-                    name=name,
-                    has_part=[
-                        sippy.ArchiveComponent(
-                            name=has_part_name,
-                            has_part=[],
-                        )
-                        for has_part_name in has_part_names
-                    ],
-                )
-            case dcs.CreativeWorkSeries():
-                has_part_names = [
-                    to_unique_lang_strings(has_part.name)
+                ],
+            )
+        case dcs.CreativeWorkSeries():
+            return sippy.CreativeWorkSeries(
+                name=name,
+                position=sip_creative_work.position,
+                has_part=[
+                    sippy.CreativeWorkSeries(
+                        name=to_unique_lang_strings(has_part.name),
+                        position=None,
+                        has_part=[],
+                    )
                     for has_part in sip_creative_work.has_part
-                ]
-                return sippy.CreativeWorkSeries(
-                    name=name,
-                    position=sip_creative_work.position,
-                    has_part=[
-                        sippy.CreativeWorkSeries(
-                            name=has_part_name,
-                            position=None,
-                            has_part=[],
-                        )
-                        for has_part_name in has_part_names
-                    ],
-                )
-            case dcs.CreativeWorkSeason():
-                return sippy.CreativeWorkSeason(
-                    name=name,
-                    season_number=sip_creative_work.season_number,
-                    has_part=[],
-                )
+                ],
+            )
+        case dcs.CreativeWorkSeason():
+            return sippy.CreativeWorkSeason(
+                name=name,
+                season_number=sip_creative_work.season_number,
+                has_part=[],
+            )
 
-    @property
-    def genre(self) -> sippy.LangStrings | None:
-        if len(self.dc_plus_schema.genre) == 0:
-            return None
-        return to_lang_strings(self.dc_plus_schema.genre)
 
-    @property
-    def castmember(self) -> str | None:
-        if len(self.dc_plus_schema.actors) == 0:
-            return None
+def castmembers(actors: list[dcs.Actor]) -> str | None:
+    if len(actors) == 0:
+        return None
 
-        return "; ".join(
-            [
-                next(name.value for name in actor.name if name.lang == "nl")
-                + " - "
-                + (actor.character_name if actor.character_name else "")
-                for actor in self.dc_plus_schema.actors
-            ]
-        )
+    return "; ".join(
+        [
+            next(name.value for name in actor.name if name.lang == "nl")
+            + " - "
+            + (actor.character_name if actor.character_name else "")
+            for actor in actors
+        ]
+    )
+
+
+def optional_lang_strings(langstrings: dcs.LangStrings) -> sippy.LangStrings | None:
+    if len(langstrings) == 0:
+        return None
+    return to_lang_strings(langstrings)
+
+
+def optional_unique_lang_strings(
+    langstrings: dcs.UniqueLang,
+) -> sippy.UniqueLangStrings | None:
+    if len(langstrings) == 0:
+        return None
+    return to_unique_lang_strings(langstrings)
 
 
 def to_unique_lang_strings(

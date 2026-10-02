@@ -17,9 +17,7 @@ def cli_transformator():
 
     path = Path(sys.argv[1])
 
-    profile = utils.get_sip_profile(path)
-    transformator_fn = utils.get_sip_transformator(profile)
-    data = transformator_fn(path)
+    data = utils.transform_sip(path)
 
     print(json.dumps(data))
 

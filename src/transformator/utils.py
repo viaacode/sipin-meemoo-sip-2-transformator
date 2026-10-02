@@ -28,3 +28,11 @@ def get_sip_transformator(profile: str) -> Callable[[Path], dict[str, Any]]:
             return v2_1.transform_sip
         case _:
             raise TransformatorError("Invalid SIP profile found in received message.")
+
+
+def transform_sip(unzipped_path: Path) -> dict[str, Any]:
+    """
+    Transform an unzipped SIP with the transformator for its SIP version.
+    """
+    profile = get_sip_profile(unzipped_path)
+    return get_sip_transformator(profile)(unzipped_path)

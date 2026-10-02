@@ -37,21 +37,12 @@ def transform_to_sippy(unzipped_path: Path) -> sippy.SIP:
     Parse a meemoo SIP given its unzipped path.
     """
     mets = parse_mets(unzipped_path.joinpath("METS.xml"))
-    if mets.other_content_information_type not in SUPPORTED_PROFILES:
-        raise TransformatorError(
-            f"Received SIP with unsupported profile '{mets.other_content_information_type}'."
-        )
-    if mets.administrative_metadata is None:
-        raise TransformatorError(
-            "SIP should have preservation metadata at the package level"
-        )
+    check_supported_profile(mets)
 
     package = premis.Premis.from_xml(mets.administrative_metadata)
     representations = {
-        path.parent: premis.Premis.from_xml(
-            path.parent.joinpath("metadata", "preservation", "premis.xml")
-        )
-        for path in mets.representations
+        repr_dir: parse_representation_premis_file(repr_dir)
+        for repr_dir in mets.representations
     }
 
     return sippy.SIP(
@@ -62,6 +53,20 @@ def transform_to_sippy(unzipped_path: Path) -> sippy.SIP:
         mets_agents=mets.agents,
         premis_agents=premis_agents(package),
     )
+
+
+def check_supported_profile(mets: METS) -> None:
+    if mets.other_content_information_type not in SUPPORTED_PROFILES:
+        raise TransformatorError(
+            f"Received SIP with unsupported profile '{mets.other_content_information_type}'."
+        )
+
+
+def parse_representation_premis_file(repr_dir: Path) -> premis.Premis:
+    """
+    Parse the PREMIS file of the representation in `repr_dir`.
+    """
+    return premis.Premis.from_xml(repr_dir / "metadata" / "preservation" / "premis.xml")
 
 
 def transform_objects(

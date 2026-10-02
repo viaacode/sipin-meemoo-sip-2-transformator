@@ -35,7 +35,8 @@ class METS(BaseModel):
     other_content_information_type: OtherContentInformationType
     agents: list[sippy.METSAgent]
     descriptive_metadata: Path | None
-    administrative_metadata: Path | None
+    administrative_metadata: Path
+    # Directories of the representations in the SIP
     representations: list[Path]
 
 
@@ -81,7 +82,8 @@ def parse_mets(mets_path: Path) -> METS:
         mets_xml,
         "mets:structMap[@LABEL='CSIP' and @TYPE='PHYSICAL']/mets:div/mets:div[starts-with(@LABEL, 'Representations')]/mets:mptr/@xlink:href",
     )
-    struct_map_reprs = [root.joinpath(r) for r in struct_map_reprs]
+    # The structMap points to the METS file of each representation
+    repr_dirs = [root.joinpath(r).parent for r in struct_map_reprs]
 
     # TODO: perhaps the structmap should be used to get the ID of the dmdSec to read
     dmd_href = xpath_optional_text(
@@ -94,6 +96,10 @@ def parse_mets(mets_path: Path) -> METS:
         mets_xml,
         "mets:amdSec/mets:digiprovMD/mets:mdRef[@LOCTYPE='URL' and @xlink:type='simple']/@xlink:href",
     )
+    if amd_href is None:
+        raise TransformatorError(
+            "SIP should have preservation metadata at the package level"
+        )
 
     other_content_information_type = xpath_text(
         mets_xml, "@csip:OTHERCONTENTINFORMATIONTYPE"
@@ -116,10 +122,8 @@ def parse_mets(mets_path: Path) -> METS:
         descriptive_metadata=(
             root.joinpath(dmd_href) if dmd_href is not None else dmd_href
         ),
-        administrative_metadata=(
-            root.joinpath(amd_href) if amd_href is not None else amd_href
-        ),
-        representations=struct_map_reprs,
+        administrative_metadata=root.joinpath(amd_href),
+        representations=repr_dirs,
     )
 
 

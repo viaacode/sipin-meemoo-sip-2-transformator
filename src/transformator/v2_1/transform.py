@@ -1,4 +1,3 @@
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -7,10 +6,14 @@ import sippy
 
 from .models import premis
 from .descriptive import parse_descriptive
-from .nodes import Nodes, merge_nodes, build_tree
-from .preservation.premis import parse_package_premis, parse_representation_premis
+from .nodes import merge_nodes, build_tree
+from .preservation.premis import (
+    package_entity_id,
+    parse_package_premis,
+    parse_representation_premis,
+)
 from .preservation.events import transform_events, premis_agents
-from .mets.mets import METS, OtherContentInformationType, parse_mets, content_partner
+from .mets.mets import METS, OtherContentInformationType, parse_mets, parse_package_mets
 from .utils import TransformatorError
 
 
@@ -64,6 +67,8 @@ def transform_to_sippy(unzipped_path: Path) -> sippy.SIP:
 def transform_objects(
     mets: METS, package: premis.Premis, representations: dict[Path, premis.Premis]
 ) -> sippy.IntellectualEntity:
+    entity_id = package_entity_id(package)
+
     # Get the objects out of the package premis XML. This includes the
     # intellectual entity and possibly a carrier representation.
     #
@@ -90,33 +95,25 @@ def transform_objects(
         parse_representation_premis(p, path) for path, p in representations.items()
     ]
 
+    # Get the package METS info for the intellectual entity.
+    #
+    # {
+    #   "uuid-xxx": partial(IntellectualEntity, maintainer=...)
+    # }
+    mets_objects = parse_package_mets(mets, entity_id)
+
     # Merge into one big dict of objects.
     #
     # {
-    #   "uuid-xxx": partial(IntellectualEntity, name=..., is_represented_by=...)
+    #   "uuid-xxx": partial(IntellectualEntity, name=..., maintainer=...)
     #   "uuid-yyy": partial(CarrierRepresentation, name=...)
     #   "uuid-zzz": partial(DigitalRepresentation, name=...)
     #   "uuid-www": partial(DigitalRepresentation, name=...)
     # }
-    nodes = merge_nodes(package_objects, descriptive_objects, *repr_objects)
-
-    # The METS does not identify the intellectual entity, it belongs to the package
-    # FIXME: find a way to merge this together with all the other nodes
     nodes = merge_nodes(
-        nodes,
-        {
-            entity_id(nodes): partial(
-                sippy.IntellectualEntity, maintainer=content_partner(mets.agents)
-            )
-        },
+        package_objects,
+        descriptive_objects,
+        mets_objects,
+        *repr_objects,
     )
     return build_tree(nodes)
-
-
-def entity_id(nodes: Nodes) -> str:
-    ids = [id for id, n in nodes.items() if n.func is sippy.IntellectualEntity]
-    if len(ids) != 1:
-        raise TransformatorError(
-            f"Expected exactly one intellectual entity, found {ids}."
-        )
-    return ids[0]

@@ -28,6 +28,13 @@ from ..descriptive.dc_schema import to_unique_lang_strings
 from ..utils import TransformatorError
 
 
+def package_entity_id(package: premis.Premis) -> str:
+    """
+    The UUID of the intellectual entity in the package PREMIS file.
+    """
+    return uuid(find_entity(package)).value.text
+
+
 def parse_package_premis(package: premis.Premis) -> Nodes:
     """
     Parse the intellectual entity and, for films, the carrier representation in the package PREMIS file.

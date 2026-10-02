@@ -2,6 +2,7 @@ from pathlib import Path
 import typing
 from typing import cast
 from enum import StrEnum
+from functools import partial
 
 from lxml import etree
 from lxml.etree import _Element
@@ -17,6 +18,7 @@ from ..utils import (
     xpath_text,
 )
 from ..utils import SIP_VERSION
+from ..nodes import Nodes
 
 
 OtherContentInformationType = StrEnum(
@@ -37,6 +39,14 @@ class METS(BaseModel):
     descriptive_metadata: Path | None
     administrative_metadata: Path | None
     representations: list[Path]
+
+
+def parse_package_mets(mets: METS, entity_id: str) -> Nodes:
+    return {
+        entity_id: partial(
+            sippy.IntellectualEntity, maintainer=content_partner(mets.agents)
+        )
+    }
 
 
 def content_partner(agents: list[sippy.METSAgent]) -> sippy.ContentPartner:

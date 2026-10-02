@@ -13,6 +13,7 @@ from eark_models.namespaces import schema
 
 from ..models import premis
 from ..utils import TransformatorError
+from .identifiers import agent_primary_identifier, agent_uuid, is_uuid, uuid
 
 # (identifier type, identifier value)
 Identifier = tuple[str, str]
@@ -43,7 +44,7 @@ def index_agents(all_premis: list[premis.Premis]) -> Agents:
 
 def index_objects(all_premis: list[premis.Premis]) -> ObjectIds:
     return {
-        (id.type.text, id.value.text): obj.uuid.value.text
+        (id.type.text, id.value.text): uuid(obj).value.text
         for p in all_premis
         for obj in p.objects
         for id in obj.identifiers
@@ -53,12 +54,12 @@ def index_objects(all_premis: list[premis.Premis]) -> ObjectIds:
 def premis_agents(package: premis.Premis) -> list[sippy.PremisAgent]:
     return [
         sippy.PremisAgent(
-            identifier=agent.uuid.value.text,
+            identifier=agent_uuid(agent).value.text,
             name=agent.name.text,
             type=agent.type.text,
         )
         for agent in package.agents
-        if any(id.is_uuid for id in agent.identifiers)
+        if any(is_uuid(id) for id in agent.identifiers)
     ]
 
 
@@ -209,7 +210,7 @@ def implementer(agent: premis.Agent) -> sippy.Thing:
 def person(agent: premis.Agent) -> sippy.Person:
     # TODO: could also be an organization
     return sippy.Person(
-        id=agent.uuid.value.text,
+        id=agent_uuid(agent).value.text,
         name=sippy.UniqueLangStrings.codes(nl=agent.name.text),
         birth_date=None,
         death_date=None,
@@ -218,7 +219,7 @@ def person(agent: premis.Agent) -> sippy.Person:
 
 def software_agent(agent: premis.Agent) -> sippy.SoftwareAgent:
     return sippy.SoftwareAgent(
-        id=agent.primary_identifier.value.text,
+        id=agent_primary_identifier(agent).value.text,
         name=sippy.UniqueLangStrings.codes(nl=agent.name.text),
         model=model(agent.extension),
         brand=brand(agent.extension),

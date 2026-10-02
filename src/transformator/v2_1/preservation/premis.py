@@ -13,6 +13,16 @@ import sippy
 from ..models import premis
 from ..nodes import Nodes
 from . import film
+from .identifiers import (
+    find_entity,
+    find_files,
+    find_representation,
+    is_local_identifier,
+    is_primary_identifier,
+    pid,
+    related_object_uuid,
+    uuid,
+)
 from ..descriptive.dc_schema import to_unique_lang_strings
 
 from ..utils import TransformatorError
@@ -22,7 +32,7 @@ def parse_package_premis(package: premis.Premis) -> Nodes:
     """
     Parse the intellectual entity and, for films, the carrier representation in the package PREMIS file.
     """
-    entity = package.entity
+    entity = find_entity(package)
     nodes: Nodes = {}
 
     carrier = next(
@@ -30,16 +40,20 @@ def parse_package_premis(package: premis.Premis) -> Nodes:
         None,
     )
     if carrier is not None:
-        nodes[carrier.uuid.value.text] = parse_carrier_representation(carrier)
+        nodes[uuid(carrier).value.text] = parse_carrier_representation(carrier)
 
-    nodes[entity.uuid.value.text] = partial(
+    nodes[uuid(entity).value.text] = partial(
         sippy.IntellectualEntity,
-        id=entity.uuid.value.text,
-        identifier=entity.pid.value.text if entity.pid else entity.uuid.value.text,
+        id=uuid(entity).value.text,
+        identifier=(
+            entity_pid.value.text
+            if (entity_pid := pid(entity))
+            else uuid(entity).value.text
+        ),
         primary_identifier=[
             sippy.LocalIdentifier(value=id.value.text)
             for id in entity.identifiers
-            if id.is_primary_identifier
+            if is_primary_identifier(id)
         ],
         local_identifier=[
             sippy.LocalIdentifier(
@@ -47,11 +61,11 @@ def parse_package_premis(package: premis.Premis) -> Nodes:
                 type="https://data.hetarchief.be/ns/object/" + id.type.text,
             )
             for id in entity.identifiers
-            if id.is_local_identifier
+            if is_local_identifier(id)
         ],
         # Films have a carrier representation in the package PREMIS
         has_carrier_copy=(
-            sippy.Reference(id=carrier.uuid.value.text) if carrier else None
+            sippy.Reference(id=uuid(carrier).value.text) if carrier else None
         ),
         has_master_copy=digital_relationships(entity.relationships, "has master copy"),
         has_mezzanine_copy=digital_relationships(
@@ -71,15 +85,15 @@ def parse_representation_premis(representation: premis.Premis, path: Path) -> No
 
     `path` is the directory of the representation in the SIP.
     """
-    premis_repr = representation.representation
-    repr_id = premis_repr.uuid.value.text
+    premis_repr = find_representation(representation)
+    repr_id = uuid(premis_repr).value.text
 
     relationship_to_entity = next(
         rel
         for rel in premis_repr.relationships
         if rel.sub_type.text in sippy.Represents
     )
-    reference = sippy.Reference(id=relationship_to_entity.related_object_uuid)
+    reference = sippy.Reference(id=related_object_uuid(relationship_to_entity))
     copy_of = relationship_to_entity.sub_type.text
 
     nodes: Nodes = {
@@ -104,8 +118,8 @@ def parse_representation_premis(representation: premis.Premis, path: Path) -> No
             ),
         )
     }
-    for file in representation.files:
-        nodes[file.uuid.value.text] = parse_file(file, repr_id, path)
+    for file in find_files(representation):
+        nodes[uuid(file).value.text] = parse_file(file, repr_id, path)
     return nodes
 
 
@@ -120,7 +134,7 @@ def parse_file(file: premis.File, repr_id: str, repr_path: Path) -> partial[sipp
 
     return partial(
         sippy.File,
-        id=file.uuid.value.text,
+        id=uuid(file).value.text,
         is_included_in=[sippy.Reference(id=repr_id)],
         size=sippy.NonNegativeInt(value=int(size.value)),
         name=sippy.UniqueLangStrings.codes(nl="File"),
@@ -161,7 +175,7 @@ def digital_relationships(
     relationships: list[premis.Relationship], name: str
 ) -> list[sippy.Reference]:
     return [
-        sippy.Reference(id=rel.related_object_uuid)
+        sippy.Reference(id=related_object_uuid(rel))
         for rel in relationships
         if rel.sub_type.text in sippy.IsRepresentedBy
         and rel.sub_type.text != sippy.IsRepresentedBy.has_carrier_copy
@@ -178,14 +192,14 @@ def parse_carrier_representation(
     properties = carrier_significant_properties(carrier)
     stored_at = properties.stored_at
     entity = next(
-        sippy.Reference(id=rel.related_object_uuid)
+        sippy.Reference(id=related_object_uuid(rel))
         for rel in carrier.relationships
         if rel.sub_type.text == "is carrier copy of"
     )
 
     return partial(
         sippy.CarrierRepresentation,
-        id=carrier.uuid.value.text,
+        id=uuid(carrier).value.text,
         represents=entity,
         is_carrier_copy_of=entity,
         stored_at=[

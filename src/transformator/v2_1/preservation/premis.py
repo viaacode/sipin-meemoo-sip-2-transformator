@@ -15,11 +15,11 @@ from .identifiers import (
     find_entity,
     find_files,
     find_representation,
+    get_pid,
+    get_related_object_uuid,
+    get_uuid,
     is_local_identifier,
     is_primary_identifier,
-    pid,
-    related_object_uuid,
-    uuid,
 )
 from ..descriptive.dc_schema import to_unique_lang_strings
 
@@ -30,7 +30,7 @@ def package_entity_id(package: premis.Premis) -> str:
     """
     The UUID of the intellectual entity in the package PREMIS file.
     """
-    return uuid(find_entity(package)).value.text
+    return get_uuid(find_entity(package)).value.text
 
 
 def parse_package_premis(package: premis.Premis) -> Nodes:
@@ -38,8 +38,8 @@ def parse_package_premis(package: premis.Premis) -> Nodes:
     Parse the intellectual entity and, for films, the carrier representation in the package PREMIS file.
     """
     entity = find_entity(package)
-    entity_id = uuid(entity).value.text
-    entity_pid = pid(entity)
+    entity_id = get_uuid(entity).value.text
+    entity_pid = get_pid(entity)
     rels = entity.relationships
 
     # Films have a carrier representation in the package PREMIS
@@ -47,7 +47,7 @@ def parse_package_premis(package: premis.Premis) -> Nodes:
         (obj for obj in package.objects if isinstance(obj, premis.Representation)),
         None,
     )
-    carrier_id = uuid(carrier).value.text if carrier else None
+    carrier_id = get_uuid(carrier).value.text if carrier else None
 
     nodes: Nodes = {}
     if carrier is not None and carrier_id is not None:
@@ -93,7 +93,7 @@ def digital_relationships(
     relationships: list[premis.Relationship], name: str
 ) -> list[sippy.Reference]:
     return [
-        sippy.Reference(id=related_object_uuid(rel))
+        sippy.Reference(id=get_related_object_uuid(rel))
         for rel in relationships
         if rel.sub_type.text in sippy.IsRepresentedBy
         and rel.sub_type.text != sippy.IsRepresentedBy.has_carrier_copy
@@ -108,14 +108,14 @@ def parse_representation_premis(representation: premis.Premis, path: Path) -> No
     `path` is the directory of the representation in the SIP.
     """
     premis_repr = find_representation(representation)
-    repr_id = uuid(premis_repr).value.text
+    repr_id = get_uuid(premis_repr).value.text
 
     relationship_to_entity = next(
         rel
         for rel in premis_repr.relationships
         if rel.sub_type.text in sippy.Represents
     )
-    entity = sippy.Reference(id=related_object_uuid(relationship_to_entity))
+    entity = sippy.Reference(id=get_related_object_uuid(relationship_to_entity))
 
     # The representation is exactly one kind of copy of the entity
     copy_of = {relationship_to_entity.sub_type.text: entity}
@@ -135,7 +135,7 @@ def parse_representation_premis(representation: premis.Premis, path: Path) -> No
         )
     }
     for file in find_files(representation):
-        nodes[uuid(file).value.text] = parse_file(file, repr_id, path)
+        nodes[get_uuid(file).value.text] = parse_file(file, repr_id, path)
     return nodes
 
 
@@ -151,7 +151,7 @@ def parse_file(file: premis.File, repr_id: str, repr_path: Path) -> partial[sipp
 
     return partial(
         sippy.File,
-        id=uuid(file).value.text,
+        id=get_uuid(file).value.text,
         is_included_in=[sippy.Reference(id=repr_id)],
         size=sippy.NonNegativeInt(value=int(size.value)),
         name=sippy.UniqueLangStrings.codes(nl="File"),
@@ -197,7 +197,7 @@ def parse_carrier_representation(
     """
     properties = carrier_significant_properties(carrier)
     entity = next(
-        sippy.Reference(id=related_object_uuid(rel))
+        sippy.Reference(id=get_related_object_uuid(rel))
         for rel in carrier.relationships
         if rel.sub_type.text == "is carrier copy of"
     )
@@ -209,7 +209,7 @@ def parse_carrier_representation(
 
     return partial(
         sippy.CarrierRepresentation,
-        id=uuid(carrier).value.text,
+        id=get_uuid(carrier).value.text,
         represents=entity,
         is_carrier_copy_of=entity,
         stored_at=carriers(properties.stored_at),

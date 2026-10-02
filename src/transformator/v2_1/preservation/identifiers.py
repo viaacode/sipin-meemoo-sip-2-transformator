@@ -37,23 +37,23 @@ def is_or_id(identifier: premis.AgentIdentifier) -> bool:
     return identifier.type.text == "MEEMOO-OR-ID"
 
 
-def uuid(obj: Object) -> premis.ObjectIdentifier:
+def get_uuid(obj: Object) -> premis.ObjectIdentifier:
     return next(id for id in obj.identifiers if is_uuid(id))
 
 
-def pid(entity: premis.IntellectualEntity) -> premis.ObjectIdentifier | None:
+def get_pid(entity: premis.IntellectualEntity) -> premis.ObjectIdentifier | None:
     return next((id for id in entity.identifiers if is_pid(id)), None)
 
 
-def agent_uuid(agent: premis.Agent) -> premis.AgentIdentifier:
+def get_agent_uuid(agent: premis.Agent) -> premis.AgentIdentifier:
     return next(id for id in agent.identifiers if is_uuid(id))
 
 
-def agent_or_id(agent: premis.Agent) -> premis.AgentIdentifier:
+def get_agent_or_id(agent: premis.Agent) -> premis.AgentIdentifier:
     return next(id for id in agent.identifiers if is_or_id(id))
 
 
-def agent_primary_identifier(agent: premis.Agent) -> premis.AgentIdentifier:
+def get_agent_primary_identifier(agent: premis.Agent) -> premis.AgentIdentifier:
     """
     The OR-id of the agent, else its UUID, else its first identifier.
     """
@@ -66,7 +66,7 @@ def agent_primary_identifier(agent: premis.Agent) -> premis.AgentIdentifier:
     return next(id for id in agent.identifiers)
 
 
-def related_object_uuid(relationship: premis.Relationship) -> str:
+def get_related_object_uuid(relationship: premis.Relationship) -> str:
     return next(
         id.value.text
         for id in relationship.related_object_identifiers

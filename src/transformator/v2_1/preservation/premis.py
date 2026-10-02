@@ -5,6 +5,7 @@ Transform the objects in PREMIS files into partial SIP.py objects.
 from functools import partial
 from itertools import chain
 from pathlib import Path
+from typing import TypeGuard
 
 import sippy
 
@@ -43,10 +44,7 @@ def parse_package_premis(package: premis.Premis) -> Nodes:
     rels = entity.relationships
 
     # Films have a carrier representation in the package PREMIS
-    carrier = next(
-        (obj for obj in package.objects if isinstance(obj, premis.Representation)),
-        None,
-    )
+    carrier = next((obj for obj in package.objects if is_carrier(obj)), None)
     carrier_id = get_uuid(carrier).value.text if carrier else None
 
     nodes: Nodes = {}
@@ -199,7 +197,7 @@ def parse_carrier_representation(
     entity = next(
         sippy.Reference(id=get_related_object_uuid(rel))
         for rel in carrier.relationships
-        if rel.sub_type.text == "is carrier copy of"
+        if is_carrier_relationship(rel)
     )
     name = f"Carrier representation of {entity.id}"
     n_reels = properties.number_of_reels
@@ -222,6 +220,20 @@ def parse_carrier_representation(
         number_of_audio_channels=None,
         name=sippy.UniqueLangStrings.codes(nl=name),
     )
+
+
+def is_carrier(obj: premis.Object) -> TypeGuard[premis.Representation]:
+    """
+    Whether the object is a carrier representation, i.e. a representation that is
+    the carrier copy of an intellectual entity.
+    """
+    return isinstance(obj, premis.Representation) and any(
+        is_carrier_relationship(rel) for rel in obj.relationships
+    )
+
+
+def is_carrier_relationship(relationship: premis.Relationship) -> bool:
+    return relationship.sub_type.text == "is carrier copy of"
 
 
 def carrier_significant_properties(

@@ -44,12 +44,12 @@ def parse_package_premis(package: premis.Premis) -> Nodes:
     rels = entity.relationships
 
     # Films have a carrier representation in the package PREMIS
-    carrier = next((obj for obj in package.objects if is_carrier(obj)), None)
+    carrier = find_carrier(package)
     carrier_id = get_uuid(carrier).value.text if carrier else None
 
     nodes: Nodes = {}
-    if carrier is not None and carrier_id is not None:
-        nodes[carrier_id] = parse_carrier_representation(carrier)
+    if carrier is not None:
+        nodes[get_uuid(carrier).value.text] = parse_carrier_representation(carrier)
 
     nodes[entity_id] = partial(
         sippy.IntellectualEntity,
@@ -108,33 +108,38 @@ def parse_representation_premis(representation: premis.Premis, path: Path) -> No
     premis_repr = find_representation(representation)
     repr_id = get_uuid(premis_repr).value.text
 
-    relationship_to_entity = next(
-        rel
-        for rel in premis_repr.relationships
-        if rel.sub_type.text in sippy.Represents
-    )
+    relationship_to_entity = find_relationship_to_entity(premis_repr)
     entity = sippy.Reference(id=get_related_object_uuid(relationship_to_entity))
 
     # The representation is exactly one kind of copy of the entity
     copy_of = {relationship_to_entity.sub_type.text: entity}
 
-    nodes: Nodes = {
-        repr_id: partial(
-            sippy.DigitalRepresentation,
-            id=repr_id,
-            represents=entity,
-            name=sippy.UniqueLangStrings.codes(nl="Digital Representation"),
-            is_master_copy_of=copy_of.get(sippy.Represents.is_master_copy_of),
-            is_mezzanine_copy_of=copy_of.get(sippy.Represents.is_mezzanine_copy_of),
-            is_access_copy_of=copy_of.get(sippy.Represents.is_access_copy_of),
-            is_transcription_copy_of=copy_of.get(
-                sippy.Represents.is_transcription_copy_of
-            ),
-        )
-    }
+    digital_representation = partial(
+        sippy.DigitalRepresentation,
+        id=repr_id,
+        represents=entity,
+        name=sippy.UniqueLangStrings.codes(nl="Digital Representation"),
+        is_master_copy_of=copy_of.get(sippy.Represents.is_master_copy_of),
+        is_mezzanine_copy_of=copy_of.get(sippy.Represents.is_mezzanine_copy_of),
+        is_access_copy_of=copy_of.get(sippy.Represents.is_access_copy_of),
+        is_transcription_copy_of=copy_of.get(sippy.Represents.is_transcription_copy_of),
+    )
+
+    nodes: Nodes = {repr_id: digital_representation}
     for file in find_files(representation):
-        nodes[get_uuid(file).value.text] = parse_file(file, repr_id, path)
+        file_id = get_uuid(file).value.text
+        nodes[file_id] = parse_file(file, repr_id, path)
     return nodes
+
+
+def find_relationship_to_entity(
+    representation: premis.Representation,
+) -> premis.Relationship:
+    return next(
+        rel
+        for rel in representation.relationships
+        if rel.sub_type.text in sippy.Represents
+    )
 
 
 def parse_file(file: premis.File, repr_id: str, repr_path: Path) -> partial[sippy.File]:
@@ -146,10 +151,11 @@ def parse_file(file: premis.File, repr_id: str, repr_path: Path) -> partial[sipp
         raise TransformatorError()
     original_name = file.original_name.text
     file_path = repr_path.joinpath("data").joinpath(original_name)
+    file_id = get_uuid(file).value.text
 
     return partial(
         sippy.File,
-        id=get_uuid(file).value.text,
+        id=file_id,
         is_included_in=[sippy.Reference(id=repr_id)],
         size=sippy.NonNegativeInt(value=int(size.value)),
         name=sippy.UniqueLangStrings.codes(nl="File"),
@@ -193,6 +199,7 @@ def parse_carrier_representation(
     """
     Transform the carrier representation in the package premis file into a partial SIP.py CarrierRepresentation.
     """
+    carrier_id = get_uuid(carrier).value.text
     properties = carrier_significant_properties(carrier)
     entity = next(
         sippy.Reference(id=get_related_object_uuid(rel))
@@ -207,7 +214,7 @@ def parse_carrier_representation(
 
     return partial(
         sippy.CarrierRepresentation,
-        id=get_uuid(carrier).value.text,
+        id=carrier_id,
         represents=entity,
         is_carrier_copy_of=entity,
         stored_at=carriers(properties.stored_at),
@@ -222,11 +229,11 @@ def parse_carrier_representation(
     )
 
 
+def find_carrier(package: premis.Premis) -> premis.Representation | None:
+    return next((obj for obj in package.objects if is_carrier(obj)), None)
+
+
 def is_carrier(obj: premis.Object) -> TypeGuard[premis.Representation]:
-    """
-    Whether the object is a carrier representation, i.e. a representation that is
-    the carrier copy of an intellectual entity.
-    """
     return isinstance(obj, premis.Representation) and any(
         is_carrier_relationship(rel) for rel in obj.relationships
     )

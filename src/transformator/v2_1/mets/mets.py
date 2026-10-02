@@ -21,15 +21,13 @@ from ..utils import SIP_VERSION
 from ..nodes import Nodes
 
 
-OtherContentInformationType = StrEnum(
-    "OtherContentInformationType",
-    names={
-        "BASIC": f"https://data.hetarchief.be/id/sip/{SIP_VERSION}/basic",
-        "BIBLIOGRAPHIC": f"https://data.hetarchief.be/id/sip/{SIP_VERSION}/bibliographic",
-        "MATERIAL_ARTWORK": f"https://data.hetarchief.be/id/sip/{SIP_VERSION}/material-artwork",
-        "FILM": f"https://data.hetarchief.be/id/sip/{SIP_VERSION}/film",
-    },
-)
+class OtherContentInformationType(StrEnum):
+    BASIC = f"https://data.hetarchief.be/id/sip/{SIP_VERSION}/basic"
+    BIBLIOGRAPHIC = f"https://data.hetarchief.be/id/sip/{SIP_VERSION}/bibliographic"
+    MATERIAL_ARTWORK = (
+        f"https://data.hetarchief.be/id/sip/{SIP_VERSION}/material-artwork"
+    )
+    FILM = f"https://data.hetarchief.be/id/sip/{SIP_VERSION}/film"
 
 
 class METS(BaseModel):

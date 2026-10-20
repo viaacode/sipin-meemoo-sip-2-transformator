@@ -29,10 +29,48 @@ def parse_mods(path: Path) -> Nodes:
             "Date created must have attribute 'encoding' set to 'edtf'"
         )
 
+    # Every field is set explicitly (see sippy's SET_FIELDS_EXPLICIT); the ones
+    # set to None or [] are not mapped from MODS yet.
     entity = partial(
         sippy.IntellectualEntity,
         name=sippy.UniqueLangStrings.codes(nl=main_title.text),
+        alternative_name=None,
+        duration=None,
+        available=None,
+        description=None,
+        abstract=None,
         date_created=sippy.EDTF_level1(value=date_created.text),
+        date_published=None,
+        publisher=[],
+        creator=[],
+        contributor=[],
+        spatial=[],
+        temporal=None,
+        keywords=None,
+        in_language=[],
+        license=[],
+        copyright_holder=[],
+        rights=None,
+        # TODO: map type and format from mods:typeOfResource (#BICP30)
+        type=sippy.EntityClass.newspaper_edition,
         format=sippy.String(value="newspaper"),
+        height=None,
+        width=None,
+        depth=None,
+        weight=None,
+        art_medium=None,
+        artform=None,
+        schema_is_part_of=[],
+        credit_text=None,
+        castmembers=None,
+        # Other
+        has_part=[],
+        is_part_of=[],
+        relationship=[],
+        genre=None,
+        # Bibliographic descriptive metadata
+        number_of_pages=None,
+        page_number=None,
+        issue_number=None,
     )
     return {entity_id: entity}

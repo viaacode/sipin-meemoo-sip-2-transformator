@@ -67,10 +67,20 @@ def parse_mods(path: Path) -> Nodes:
         has_part=[],
         is_part_of=[],
         relationship=[],
-        genre=None,
+        genre=genre(desc),
         # Bibliographic descriptive metadata
         number_of_pages=None,
         page_number=None,
         issue_number=None,
     )
     return {entity_id: entity}
+
+
+def genre(desc: mods.Mods) -> sippy.LangStrings | None:
+    """
+    Map each mods:genre to a Dutch genre.
+    """
+    genres = [sippy.LangString(lang="nl", value=g.text) for g in desc.genres]
+    if len(genres) == 0:
+        return None
+    return sippy.LangStrings(root=genres)

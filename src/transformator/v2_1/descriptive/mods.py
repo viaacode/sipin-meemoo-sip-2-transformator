@@ -40,7 +40,7 @@ def parse_mods(path: Path) -> Nodes:
         publisher=[],
         creator=[],
         contributor=[],
-        spatial=[],
+        spatial=places(desc),
         temporal=None,
         keywords=keywords(desc),
         in_language=[],
@@ -167,3 +167,23 @@ def licenses(desc: mods.Mods) -> list[sippy.Concept]:
     maps dcterms:license.
     """
     return [license(note.text) for note in desc.notes if note.type == "license"]
+
+
+def places(desc: mods.Mods) -> list[sippy.Place]:
+    """
+    Map each mods:originInfo/mods:place to a place named by its mods:placeTerm
+    elements.
+    """
+    result = []
+    for info in desc.origin_infos:
+        for place in info.places:
+            terms = [term for term in place.terms if term.type == "text"]
+            if len(terms) == 0:
+                continue
+            names: dict[str, str] = {}
+            for term in terms:
+                names.setdefault(term.xml_lang or "nl", term.text)
+            if "nl" not in names:
+                names = {"nl": terms[0].text, **names}
+            result.append(sippy.Place(name=sippy.UniqueLangStrings.codes(**names)))
+    return result

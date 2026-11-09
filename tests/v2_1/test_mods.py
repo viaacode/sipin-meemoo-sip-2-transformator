@@ -261,3 +261,60 @@ def test_other_notes_are_no_licenses(tmp_path: Path):
     )
 
     assert parse_entity_fields(path)["license"] == []
+
+
+def place_names(path: Path) -> list[list[tuple[str, str]]]:
+    return [
+        [(s.lang, s.value) for s in place.name.root]
+        for place in parse_entity_fields(path)["spatial"]
+    ]
+
+
+newspaper_place = """<mods:place>
+      <mods:placeTerm type="text" xml:lang="en">Ghent, Belgium</mods:placeTerm>
+      <mods:placeTerm type="text" xml:lang="nl">Gent, België</mods:placeTerm>
+      <mods:placeTerm type="code">BEL</mods:placeTerm>
+    </mods:place>"""
+
+
+def test_place():
+    assert place_names(newspaper_mods) == [
+        [("en", "Ghent, Belgium"), ("nl", "Gent, België")]
+    ]
+
+
+def test_no_place(tmp_path: Path):
+    path = with_replaced(tmp_path, newspaper_place, "")
+
+    assert place_names(path) == []
+
+
+def test_place_with_only_a_code(tmp_path: Path):
+    place = '<mods:place><mods:placeTerm type="code">BEL</mods:placeTerm></mods:place>'
+    path = with_replaced(tmp_path, newspaper_place, place)
+
+    assert place_names(path) == []
+
+
+def test_place_falls_back_to_the_first_term(tmp_path: Path):
+    place = (
+        "<mods:place>"
+        '<mods:placeTerm type="text" xml:lang="fr">Gand</mods:placeTerm>'
+        '<mods:placeTerm type="text" xml:lang="en">Ghent</mods:placeTerm>'
+        "</mods:place>"
+    )
+    path = with_replaced(tmp_path, newspaper_place, place)
+
+    assert place_names(path) == [[("nl", "Gand"), ("fr", "Gand"), ("en", "Ghent")]]
+
+
+def test_place_term_without_language_is_dutch(tmp_path: Path):
+    place = (
+        "<mods:place>"
+        '<mods:placeTerm type="text">Gent</mods:placeTerm>'
+        '<mods:placeTerm type="text" xml:lang="nl">Gent, België</mods:placeTerm>'
+        "</mods:place>"
+    )
+    path = with_replaced(tmp_path, newspaper_place, place)
+
+    assert place_names(path) == [[("nl", "Gent")]]

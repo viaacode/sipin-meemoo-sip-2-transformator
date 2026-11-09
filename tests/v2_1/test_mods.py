@@ -161,3 +161,40 @@ def test_keyword_without_language_is_dutch(tmp_path: Path):
     assert parse_entity_fields(path)["keywords"] == sippy.LangStrings(
         root=[sippy.LangString(lang="nl", value="katten")]
     )
+
+
+def with_main_titles(tmp_path: Path, titles: str) -> Path:
+    mods_xml = newspaper_mods.read_text().replace(
+        '<mods:title xml:lang="fr">Le Chat Blanc</mods:title>', titles, 1
+    )
+    path = tmp_path / "mods.xml"
+    path.write_text(mods_xml)
+    return path
+
+
+def test_title_falls_back_to_the_first():
+    fields = parse_entity_fields(newspaper_mods)
+
+    assert fields["name"] == sippy.UniqueLangStrings.codes(nl="Le Chat Blanc")
+
+
+def test_dutch_title_wins(tmp_path: Path):
+    path = with_main_titles(
+        tmp_path,
+        '<mods:title xml:lang="fr">Le Chat Blanc</mods:title>'
+        '<mods:title xml:lang="nl">De Witte Kat</mods:title>',
+    )
+    assert parse_entity_fields(path)["name"] == sippy.UniqueLangStrings.codes(
+        nl="De Witte Kat"
+    )
+
+
+def test_title_without_language_is_dutch(tmp_path: Path):
+    path = with_main_titles(
+        tmp_path,
+        '<mods:title xml:lang="fr">Le Chat Blanc</mods:title>'
+        "<mods:title>De Witte Kat</mods:title>",
+    )
+    assert parse_entity_fields(path)["name"] == sippy.UniqueLangStrings.codes(
+        nl="De Witte Kat"
+    )

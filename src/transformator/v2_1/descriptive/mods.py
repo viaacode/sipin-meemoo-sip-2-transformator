@@ -22,7 +22,6 @@ def parse_mods(path: Path) -> Nodes:
     entity_id = next(id.text for id in desc.identifiers if id.type is None)
 
     main_title_info = next(info for info in desc.title_infos if info.type is None)
-    main_title = next(iter(main_title_info.titles))
 
     date_created = next(chain(*[info.dates_created for info in desc.origin_infos]))
     if date_created.encoding != "edtf":
@@ -36,7 +35,7 @@ def parse_mods(path: Path) -> Nodes:
     # set to None or [] are not mapped from MODS yet.
     entity = partial(
         sippy.IntellectualEntity,
-        name=sippy.UniqueLangStrings.codes(nl=main_title.text),
+        name=sippy.UniqueLangStrings.codes(nl=dutch_title(main_title_info)),
         alternative_name=None,
         duration=None,
         available=None,
@@ -101,6 +100,18 @@ def type_of_resource(desc: mods.Mods) -> tuple[sippy.EntityClass, Format]:
             + ", ".join(f"'{t}'" for t in TYPES_OF_RESOURCE)
         )
     return TYPES_OF_RESOURCE[value]
+
+
+def dutch_title(main_title_info: mods.TitleInfo) -> str:
+    """
+    The main title in Dutch: the title tagged nl or, when there's no xml:lang,
+    the first title.
+    """
+    titles = list(main_title_info.titles)
+    return next(
+        (title.text for title in titles if (title.xml_lang or "nl") == "nl"),
+        titles[0].text,
+    )
 
 
 def genre(desc: mods.Mods) -> sippy.LangStrings | None:

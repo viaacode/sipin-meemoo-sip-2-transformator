@@ -200,7 +200,7 @@ def test_title_without_language_is_dutch(tmp_path: Path):
     )
 
 
-def with_origin_info(tmp_path: Path, old: str, new: str) -> Path:
+def with_replaced(tmp_path: Path, old: str, new: str) -> Path:
     mods_xml = newspaper_mods.read_text()
     assert old in mods_xml
     path = tmp_path / "mods.xml"
@@ -217,7 +217,7 @@ def test_dates():
 
 def test_no_date_issued(tmp_path: Path):
     element = '<mods:dateIssued encoding="edtf">2022-08-02</mods:dateIssued>'
-    path = with_origin_info(tmp_path, element, "")
+    path = with_replaced(tmp_path, element, "")
 
     with pytest.raises(TransformatorError, match="exactly one mods:dateIssued"):
         parse_mods(path)
@@ -225,14 +225,14 @@ def test_no_date_issued(tmp_path: Path):
 
 def test_two_dates_issued(tmp_path: Path):
     element = '<mods:dateIssued encoding="edtf">2022-08-02</mods:dateIssued>'
-    path = with_origin_info(tmp_path, element, element * 2)
+    path = with_replaced(tmp_path, element, element * 2)
 
     with pytest.raises(TransformatorError, match="found 2"):
         parse_mods(path)
 
 
 def test_date_issued_must_be_edtf(tmp_path: Path):
-    path = with_origin_info(
+    path = with_replaced(
         tmp_path,
         '<mods:dateIssued encoding="edtf">',
         '<mods:dateIssued encoding="w3cdtf">',
@@ -240,3 +240,24 @@ def test_date_issued_must_be_edtf(tmp_path: Path):
 
     with pytest.raises(TransformatorError, match="dateIssued must have"):
         parse_mods(path)
+
+
+def test_licenses():
+    fields = parse_entity_fields(newspaper_mods)
+
+    assert fields["license"] == [
+        sippy.Concept(
+            id="https://data.hetarchief.be/id/license/VIAA-PUBLIEK-METADATA-LTD",
+            pref_label=sippy.UniqueLangStrings.codes(nl="VIAA-PUBLIEK-METADATA-LTD"),
+        )
+    ]
+
+
+def test_other_notes_are_no_licenses(tmp_path: Path):
+    path = with_replaced(
+        tmp_path,
+        '<mods:note type="license">VIAA-PUBLIEK-METADATA-LTD</mods:note>',
+        "<mods:note>VIAA-PUBLIEK-METADATA-LTD</mods:note>",
+    )
+
+    assert parse_entity_fields(path)["license"] == []

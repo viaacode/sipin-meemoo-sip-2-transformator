@@ -7,6 +7,7 @@ from sippy.vocabulary import Format
 
 from ..utils import TransformatorError
 from ..nodes import Nodes
+from .dc_schema import license
 
 
 def parse_mods(path: Path) -> Nodes:
@@ -43,7 +44,7 @@ def parse_mods(path: Path) -> Nodes:
         temporal=None,
         keywords=keywords(desc),
         in_language=[],
-        license=[],
+        license=licenses(desc),
         copyright_holder=[],
         rights=None,
         type=entity_class,
@@ -72,9 +73,8 @@ def parse_mods(path: Path) -> Nodes:
 
 def edtf_date(desc: mods.Mods, element: str) -> sippy.EDTF_level1:
     """
-    The one mods:dateCreated (#BICP49) or mods:dateIssued (#BICP50) under the
-    mods:originInfo elements, which the spec requires exactly once, with
-    @encoding="edtf".
+    The one mods:dateCreated or mods:dateIssued under the mods:originInfo elements,
+    with @encoding="edtf".
     """
     dates = [
         date
@@ -159,3 +159,11 @@ def keywords(desc: mods.Mods) -> sippy.LangStrings | None:
     if len(topics) == 0:
         return None
     return sippy.LangStrings(root=topics)
+
+
+def licenses(desc: mods.Mods) -> list[sippy.Concept]:
+    """
+    Map each mods:note[@type="license"] to a license, the way the dc+schema profile
+    maps dcterms:license.
+    """
+    return [license(note.text) for note in desc.notes if note.type == "license"]

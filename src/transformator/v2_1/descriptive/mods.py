@@ -1,4 +1,3 @@
-from itertools import chain
 from pathlib import Path
 from functools import partial
 
@@ -23,12 +22,6 @@ def parse_mods(path: Path) -> Nodes:
 
     main_title_info = next(info for info in desc.title_infos if info.type is None)
 
-    date_created = next(chain(*[info.dates_created for info in desc.origin_infos]))
-    if date_created.encoding != "edtf":
-        raise TransformatorError(
-            "Date created must have attribute 'encoding' set to 'edtf'"
-        )
-
     entity_class, entity_format = type_of_resource(desc)
 
     # Every field is set explicitly (see sippy's SET_FIELDS_EXPLICIT); the ones
@@ -41,8 +34,8 @@ def parse_mods(path: Path) -> Nodes:
         available=None,
         description=None,
         abstract=None,
-        date_created=sippy.EDTF_level1(value=date_created.text),
-        date_published=None,
+        date_created=edtf_date(desc, "dateCreated"),
+        date_published=edtf_date(desc, "dateIssued"),
         publisher=[],
         creator=[],
         contributor=[],
@@ -75,6 +68,31 @@ def parse_mods(path: Path) -> Nodes:
         issue_number=None,
     )
     return {entity_id: entity}
+
+
+def edtf_date(desc: mods.Mods, element: str) -> sippy.EDTF_level1:
+    """
+    The one mods:dateCreated (#BICP49) or mods:dateIssued (#BICP50) under the
+    mods:originInfo elements, which the spec requires exactly once, with
+    @encoding="edtf".
+    """
+    dates = [
+        date
+        for info in desc.origin_infos
+        for date in (
+            info.dates_created if element == "dateCreated" else info.dates_issued
+        )
+    ]
+    if len(dates) != 1:
+        raise TransformatorError(
+            f"Expected exactly one mods:{element}, found {len(dates)}"
+        )
+    [date] = dates
+    if date.encoding != "edtf":
+        raise TransformatorError(
+            f"mods:{element} must have attribute 'encoding' set to 'edtf'"
+        )
+    return sippy.EDTF_level1(value=date.text)
 
 
 # The entity's type and format for each mods:typeOfResource. The spec also

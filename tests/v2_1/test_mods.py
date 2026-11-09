@@ -198,3 +198,45 @@ def test_title_without_language_is_dutch(tmp_path: Path):
     assert parse_entity_fields(path)["name"] == sippy.UniqueLangStrings.codes(
         nl="De Witte Kat"
     )
+
+
+def with_origin_info(tmp_path: Path, old: str, new: str) -> Path:
+    mods_xml = newspaper_mods.read_text()
+    assert old in mods_xml
+    path = tmp_path / "mods.xml"
+    path.write_text(mods_xml.replace(old, new))
+    return path
+
+
+def test_dates():
+    fields = parse_entity_fields(newspaper_mods)
+
+    assert fields["date_created"] == sippy.EDTF_level1(value="XXXX")
+    assert fields["date_published"] == sippy.EDTF_level1(value="2022-08-02")
+
+
+def test_no_date_issued(tmp_path: Path):
+    element = '<mods:dateIssued encoding="edtf">2022-08-02</mods:dateIssued>'
+    path = with_origin_info(tmp_path, element, "")
+
+    with pytest.raises(TransformatorError, match="exactly one mods:dateIssued"):
+        parse_mods(path)
+
+
+def test_two_dates_issued(tmp_path: Path):
+    element = '<mods:dateIssued encoding="edtf">2022-08-02</mods:dateIssued>'
+    path = with_origin_info(tmp_path, element, element * 2)
+
+    with pytest.raises(TransformatorError, match="found 2"):
+        parse_mods(path)
+
+
+def test_date_issued_must_be_edtf(tmp_path: Path):
+    path = with_origin_info(
+        tmp_path,
+        '<mods:dateIssued encoding="edtf">',
+        '<mods:dateIssued encoding="w3cdtf">',
+    )
+
+    with pytest.raises(TransformatorError, match="dateIssued must have"):
+        parse_mods(path)

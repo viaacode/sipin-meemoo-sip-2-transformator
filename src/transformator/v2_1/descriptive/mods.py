@@ -4,6 +4,7 @@ from functools import partial
 
 from ..models import mods
 import sippy
+from sippy.vocabulary import Format
 
 from ..utils import TransformatorError
 from ..nodes import Nodes
@@ -29,6 +30,8 @@ def parse_mods(path: Path) -> Nodes:
             "Date created must have attribute 'encoding' set to 'edtf'"
         )
 
+    entity_class, entity_format = type_of_resource(desc)
+
     # Every field is set explicitly (see sippy's SET_FIELDS_EXPLICIT); the ones
     # set to None or [] are not mapped from MODS yet.
     entity = partial(
@@ -46,14 +49,13 @@ def parse_mods(path: Path) -> Nodes:
         contributor=[],
         spatial=[],
         temporal=None,
-        keywords=None,
+        keywords=keywords(desc),
         in_language=[],
         license=[],
         copyright_holder=[],
         rights=None,
-        # TODO: map type and format from mods:typeOfResource (#BICP30)
-        type=sippy.EntityClass.newspaper_edition,
-        format=sippy.String(value="newspaper"),
+        type=entity_class,
+        format=sippy.String(value=entity_format.value),
         height=None,
         width=None,
         depth=None,
@@ -76,11 +78,55 @@ def parse_mods(path: Path) -> Nodes:
     return {entity_id: entity}
 
 
+# The entity's type and format for each mods:typeOfResource. The spec also
+# allows 'Text' and 'Notated music', but sippy has no class for them yet.
+TYPES_OF_RESOURCE = {
+    "Newspaper Edition": (sippy.EntityClass.newspaper_edition, Format.newspaper),
+}
+
+
+def type_of_resource(desc: mods.Mods) -> tuple[sippy.EntityClass, Format]:
+    """
+    Map the one mods:typeOfResource to the entity's type and format.
+    """
+    types = [t.text for t in desc.type_of_resources]
+    if len(types) != 1:
+        raise TransformatorError(
+            f"Expected exactly one mods:typeOfResource, found {len(types)}"
+        )
+    [value] = types
+    if value not in TYPES_OF_RESOURCE:
+        raise TransformatorError(
+            f"Unsupported mods:typeOfResource '{value}', expected one of "
+            + ", ".join(f"'{t}'" for t in TYPES_OF_RESOURCE)
+        )
+    return TYPES_OF_RESOURCE[value]
+
+
 def genre(desc: mods.Mods) -> sippy.LangStrings | None:
     """
-    Map each mods:genre to a Dutch genre.
+    Map each mods:genre to a genre in its xml:lang. A genre without one is
+    taken as Dutch.
     """
-    genres = [sippy.LangString(lang="nl", value=g.text) for g in desc.genres]
+    genres = [
+        sippy.LangString(lang=g.xml_lang or "nl", value=g.text) for g in desc.genres
+    ]
     if len(genres) == 0:
         return None
     return sippy.LangStrings(root=genres)
+
+
+def keywords(desc: mods.Mods) -> sippy.LangStrings | None:
+    """
+    Map each mods:topic under every mods:subject to a keyword in the topic's
+    xml:lang; a topic without one is taken as Dutch.
+    """
+    topics = [
+        sippy.LangString(lang=p.xml_lang or "nl", value=p.text)
+        for subject in desc.subjects
+        for p in subject.properties
+        if isinstance(p, mods.Topic)
+    ]
+    if len(topics) == 0:
+        return None
+    return sippy.LangStrings(root=topics)

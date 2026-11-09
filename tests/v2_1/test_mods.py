@@ -1,7 +1,11 @@
+import re
 from pathlib import Path
+
+import pytest
 
 import sippy
 from transformator.v2_1.descriptive.mods import parse_mods
+from transformator.v2_1.utils import TransformatorError
 
 newspaper_mods = Path(
     "tests/sip-examples/2.1/newspaper_c44a0b0d-6e2f-4af2-9dab-3a9d447288d0/"
@@ -19,8 +23,29 @@ def test_genre():
 
     assert fields["genre"] == sippy.LangStrings(
         root=[
-            sippy.LangString(lang="nl", value="newspaper"),
-            sippy.LangString(lang="nl", value="amateur newspapers"),
+            sippy.LangString(lang="en", value="newspaper"),
+            sippy.LangString(lang="en", value="amateur newspapers"),
+            sippy.LangString(lang="nl", value="krant"),
+            sippy.LangString(lang="nl", value="amateurkrant"),
+        ]
+    )
+
+
+def test_genre_without_language_is_dutch(tmp_path: Path):
+    mods_xml = re.sub(
+        r'<mods:genre xml:lang="nl">krant</mods:genre>',
+        "<mods:genre>krant</mods:genre>",
+        newspaper_mods.read_text(),
+    )
+    path = tmp_path / "mods.xml"
+    path.write_text(mods_xml)
+
+    assert parse_entity_fields(path)["genre"] == sippy.LangStrings(
+        root=[
+            sippy.LangString(lang="en", value="newspaper"),
+            sippy.LangString(lang="en", value="amateur newspapers"),
+            sippy.LangString(lang="nl", value="krant"),
+            sippy.LangString(lang="nl", value="amateurkrant"),
         ]
     )
 
@@ -34,3 +59,105 @@ def test_no_genre(tmp_path: Path):
     path.write_text(without_genre)
 
     assert parse_entity_fields(path)["genre"] is None
+
+
+def with_types_of_resource(tmp_path: Path, *values: str) -> Path:
+    elements = "".join(
+        f"<mods:typeOfResource>{value}</mods:typeOfResource>" for value in values
+    )
+    mods_xml = re.sub(
+        r"<mods:typeOfResource>.*</mods:typeOfResource>",
+        elements,
+        newspaper_mods.read_text(),
+    )
+    path = tmp_path / "mods.xml"
+    path.write_text(mods_xml)
+    return path
+
+
+def test_type_of_resource():
+    fields = parse_entity_fields(newspaper_mods)
+
+    assert fields["type"] == sippy.EntityClass.newspaper_edition
+    assert fields["format"] == sippy.String(value="newspaper")
+
+
+def test_no_type_of_resource(tmp_path: Path):
+    with pytest.raises(TransformatorError):
+        parse_mods(with_types_of_resource(tmp_path))
+
+
+def test_two_types_of_resource(tmp_path: Path):
+    path = with_types_of_resource(tmp_path, "Newspaper Edition", "Newspaper Edition")
+    with pytest.raises(TransformatorError):
+        parse_mods(path)
+
+
+@pytest.mark.parametrize(
+    "value", ["Text", "Notated music", "newspaper edition", "Newspaper"]
+)
+def test_unsupported_type_of_resource(tmp_path: Path, value: str):
+    with pytest.raises(TransformatorError):
+        parse_mods(with_types_of_resource(tmp_path, value))
+
+
+def with_subjects(tmp_path: Path, subjects: str) -> Path:
+    mods_xml = re.sub(
+        r"<mods:subject>.*</mods:subject>",
+        subjects,
+        newspaper_mods.read_text(),
+        flags=re.DOTALL,
+    )
+    path = tmp_path / "mods.xml"
+    path.write_text(mods_xml)
+    return path
+
+
+def test_keywords():
+    fields = parse_entity_fields(newspaper_mods)
+
+    assert fields["keywords"] == sippy.LangStrings(
+        root=[
+            sippy.LangString(lang="fr", value="chat blanc"),
+            sippy.LangString(lang="en", value="cats"),
+            sippy.LangString(lang="nl", value="katten"),
+        ]
+    )
+
+
+def test_no_subject(tmp_path: Path):
+    path = with_subjects(tmp_path, "")
+    assert parse_entity_fields(path)["keywords"] is None
+
+
+def test_subject_without_topic(tmp_path: Path):
+    path = with_subjects(
+        tmp_path, "<mods:subject><mods:geographic>Gent</mods:geographic></mods:subject>"
+    )
+    assert parse_entity_fields(path)["keywords"] is None
+
+
+def test_keywords_keep_order(tmp_path: Path):
+    path = with_subjects(
+        tmp_path,
+        '<mods:subject><mods:topic xml:lang="nl">b</mods:topic></mods:subject>'
+        "<mods:subject><mods:geographic>Gent</mods:geographic></mods:subject>"
+        '<mods:subject><mods:topic xml:lang="nl">a</mods:topic>'
+        '<mods:topic xml:lang="en">c</mods:topic></mods:subject>',
+    )
+    assert parse_entity_fields(path)["keywords"] == sippy.LangStrings(
+        root=[
+            sippy.LangString(lang="nl", value="b"),
+            sippy.LangString(lang="nl", value="a"),
+            sippy.LangString(lang="en", value="c"),
+        ]
+    )
+
+
+def test_keyword_without_language_is_dutch(tmp_path: Path):
+    path = with_subjects(
+        tmp_path, "<mods:subject><mods:topic>katten</mods:topic></mods:subject>"
+    )
+    assert parse_entity_fields(path)["keywords"] == sippy.LangStrings(
+        root=[sippy.LangString(lang="nl", value="katten")]
+    )

@@ -112,12 +112,15 @@ def type_of_resource(desc: mods.Mods) -> tuple[sippy.EntityClass, Format]:
             f"Expected exactly one mods:typeOfResource, found {len(types)}"
         )
     [value] = types
-    if value not in TYPES_OF_RESOURCE:
+    types_by_casefold = {
+        t.casefold(): mapping for t, mapping in TYPES_OF_RESOURCE.items()
+    }
+    if value.casefold() not in types_by_casefold:
         raise TransformatorError(
             f"Unsupported mods:typeOfResource '{value}', expected one of "
             + ", ".join(f"'{t}'" for t in TYPES_OF_RESOURCE)
         )
-    return TYPES_OF_RESOURCE[value]
+    return types_by_casefold[value.casefold()]
 
 
 def dutch_title(main_title_info: mods.TitleInfo) -> str:

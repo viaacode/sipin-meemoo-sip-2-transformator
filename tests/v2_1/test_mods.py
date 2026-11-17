@@ -93,9 +93,14 @@ def test_two_types_of_resource(tmp_path: Path):
         parse_mods(path)
 
 
-@pytest.mark.parametrize(
-    "value", ["Text", "Notated music", "newspaper edition", "Newspaper"]
-)
+@pytest.mark.parametrize("value", ["newspaper edition", "NEWSPAPER EDITION"])
+def test_type_of_resource_ignores_case(tmp_path: Path, value: str):
+    fields = parse_entity_fields(with_types_of_resource(tmp_path, value))
+
+    assert fields["type"] == sippy.EntityClass.newspaper_edition
+
+
+@pytest.mark.parametrize("value", ["Text", "Notated music", "Newspaper"])
 def test_unsupported_type_of_resource(tmp_path: Path, value: str):
     with pytest.raises(TransformatorError):
         parse_mods(with_types_of_resource(tmp_path, value))

@@ -24,7 +24,7 @@ from .identifiers import (
 )
 from ..descriptive.dc_schema import to_unique_lang_strings
 
-from ..utils import TransformatorError
+from ..utils import TransformatorError, local_identifier
 
 
 def package_entity_id(package: premis.Premis) -> str:
@@ -78,10 +78,7 @@ def primary_identifiers(
 
 def local_identifiers(entity: premis.IntellectualEntity) -> list[sippy.LocalIdentifier]:
     return [
-        sippy.LocalIdentifier(
-            value=id.value.text,
-            type="https://data.hetarchief.be/ns/object/" + id.type.text,
-        )
+        local_identifier(id.type.text, id.value.text)
         for id in entity.identifiers
         if is_local_identifier(id)
     ]

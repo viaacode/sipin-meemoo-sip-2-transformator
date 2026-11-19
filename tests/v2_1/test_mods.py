@@ -216,7 +216,7 @@ def with_replaced(tmp_path: Path, old: str, new: str) -> Path:
 def test_dates():
     fields = parse_entity_fields(newspaper_mods)
 
-    assert fields["date_created"] == sippy.EDTF_level1(value="XXXX")
+    assert fields["date_created"] == sippy.EDTF_level1(value="XXXX-XX-XX")
     assert fields["date_published"] == sippy.EDTF_level1(value="2022-08-02")
 
 
@@ -323,3 +323,35 @@ def test_place_term_without_language_is_dutch(tmp_path: Path):
     path = with_replaced(tmp_path, newspaper_place, place)
 
     assert place_names(path) == [[("nl", "Gent")]]
+
+
+def test_abraham_id():
+    assert parse_entity_fields(newspaper_mods)["local_identifier"] == [
+        sippy.LocalIdentifier(
+            type="https://data.hetarchief.be/ns/object/abraham_id",
+            value="c:bnc:99999",
+        )
+    ]
+
+
+def test_no_series(tmp_path: Path):
+    mods_xml = re.sub(
+        r"<mods:relatedItem.*?</mods:relatedItem>",
+        "",
+        newspaper_mods.read_text(),
+        flags=re.DOTALL,
+    )
+    path = tmp_path / "mods.xml"
+    path.write_text(mods_xml)
+
+    assert parse_entity_fields(path)["local_identifier"] == []
+
+
+def test_abraham_id_only_from_the_series(tmp_path: Path):
+    mods_xml = newspaper_mods.read_text().replace(
+        '<mods:relatedItem type="series">', '<mods:relatedItem type="host">'
+    )
+    path = tmp_path / "mods.xml"
+    path.write_text(mods_xml)
+
+    assert parse_entity_fields(path)["local_identifier"] == []

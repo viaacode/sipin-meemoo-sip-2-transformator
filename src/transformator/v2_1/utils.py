@@ -1,5 +1,7 @@
 from lxml.etree import _Element
 
+import sippy
+
 SIP_VERSION = "2.1"
 
 
@@ -28,6 +30,14 @@ ns = {
     # carrier significant properties extension
     "hasip": "https://data.hetarchief.be/ns/sip/",
 }
+
+
+def local_identifier(type: str, value: str) -> sippy.LocalIdentifier:
+    """
+    A local identifier of the entity, typed haObj:<type> (e.g. batch, abraham_id).
+    The creator turns the type into its MediaHaven dc_identifier_localids key.
+    """
+    return sippy.LocalIdentifier(type=ns["haObj"] + type, value=value)
 
 
 def xpath_element(element: _Element, path: str) -> _Element:

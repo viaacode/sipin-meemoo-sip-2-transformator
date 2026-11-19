@@ -5,7 +5,7 @@ from ..models import mods
 import sippy
 from sippy.vocabulary import Format
 
-from ..utils import TransformatorError
+from ..utils import TransformatorError, local_identifier
 from ..nodes import Nodes
 from .dc_schema import license
 
@@ -30,6 +30,7 @@ def parse_mods(path: Path) -> Nodes:
     entity = partial(
         sippy.IntellectualEntity,
         name=sippy.UniqueLangStrings.codes(nl=dutch_title(main_title_info)),
+        local_identifier=abraham_ids(desc),
         alternative_name=None,
         duration=None,
         available=None,
@@ -190,3 +191,17 @@ def places(desc: mods.Mods) -> list[sippy.Place]:
                 names = {"nl": terms[0].text, **names}
             result.append(sippy.Place(name=sippy.UniqueLangStrings.codes(**names)))
     return result
+
+
+def abraham_ids(desc: mods.Mods) -> list[sippy.LocalIdentifier]:
+    """
+    Map the mods:identifier[@type="abraham_id"] of the
+    mods:relatedItem[@type="series"] to a local identifier of type abraham_id.
+    """
+    return [
+        local_identifier("abraham_id", p.text)
+        for item in desc.related_items
+        if item.type == "series"
+        for p in item.properties
+        if isinstance(p, mods.Identifier) and p.type == "abraham_id"
+    ]

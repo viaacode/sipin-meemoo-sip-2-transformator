@@ -41,6 +41,21 @@ def test_merge_rejects_conflicting_values():
         merge_nodes({"a": partial(Parent, id="a")}, {"a": partial(Parent, id="b")})
 
 
+def test_merge_unites_lists():
+    merged = merge_nodes(
+        {"a": partial(Parent, children=["x", "y"])},
+        {"a": partial(Parent, children=["y", "z"])},
+    )
+    assert merged["a"].keywords["children"] == ["x", "y", "z"]
+
+
+def test_merge_rejects_a_list_and_a_value():
+    with pytest.raises(TransformatorError):
+        merge_nodes(
+            {"a": partial(Parent, children=["x"])}, {"a": partial(Parent, children="x")}
+        )
+
+
 def test_merge_rejects_different_models():
     with pytest.raises(TransformatorError):
         merge_nodes({"a": partial(Parent, id="a")}, {"a": partial(Child, id="a")})

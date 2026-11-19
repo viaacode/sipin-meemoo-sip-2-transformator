@@ -4,7 +4,9 @@ Partial sippy objects keyed by UUID, and how to turn them into a tree.
 Every metadata file in a SIP is parsed into `Nodes`: a dict from the UUID of an
 object to a partial of its sippy model. A partial holds only the fields its own
 file can fill completely, i.e. plain values and `sippy.Reference`s. Partials for
-the same UUID coming from different files are merged.
+the same UUID coming from different files are merged: a field both of them set
+must have the same value, except a list, which gets the items of both, e.g. the
+local identifiers of an entity in its PREMIS and in its MODS.
 
 Fields that embed another object (e.g. the files of a representation) are never
 part of a partial. The XML only links a child to its parent by UUID, so these
@@ -51,10 +53,23 @@ def merge_node(id: str, a: Node, b: Node) -> Node:
         raise TransformatorError(
             f"Object {id} is both a {model_name(a)} and a {model_name(b)}."
         )
-    for key in a.keywords.keys() & b.keywords.keys():
-        if a.keywords[key] != b.keywords[key]:
-            raise TransformatorError(f"Object {id} has conflicting values for {key}.")
-    return partial(a.func, **(a.keywords | b.keywords))
+    shared = {
+        key: merge_value(id, key, a.keywords[key], b.keywords[key])
+        for key in a.keywords.keys() & b.keywords.keys()
+    }
+    return partial(a.func, **(a.keywords | b.keywords | shared))
+
+
+def merge_value(id: str, key: str, a: Any, b: Any) -> Any:
+    """
+    The value of a field set by two files: the value they agree on, or for a
+    list, the items of `a` followed by the items of `b` that `a` lacks.
+    """
+    if a == b:
+        return a
+    if isinstance(a, list) and isinstance(b, list):
+        return a + [item for item in b if item not in a]
+    raise TransformatorError(f"Object {id} has conflicting values for {key}.")
 
 
 def build_tree(nodes: Nodes, embed: Embed = EMBED) -> Any:

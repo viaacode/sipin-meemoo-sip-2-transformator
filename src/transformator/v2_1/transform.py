@@ -19,9 +19,9 @@ from .utils import TransformatorError
 
 sippy.utils.Config.SET_FIELDS_EXPLICIT = True
 
-# Bibliographic SIPs (MODS) are not supported yet
 SUPPORTED_PROFILES = [
     OtherContentInformationType.BASIC,
+    OtherContentInformationType.BIBLIOGRAPHIC,
     OtherContentInformationType.FILM,
     OtherContentInformationType.MATERIAL_ARTWORK,
 ]

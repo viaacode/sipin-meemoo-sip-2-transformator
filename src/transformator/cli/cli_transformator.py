@@ -8,7 +8,7 @@ from transformator import utils
 
 def cli_transformator():
     if "--version" in sys.argv:
-        print(f"meemoo-sip-transformator {version('meemoo-sip-transformator')}")
+        print(f"meemoo-sip-transformator {version('sipin-meemoo-sip-2-transformator')}")
         exit()
 
     if len(sys.argv) != 2:

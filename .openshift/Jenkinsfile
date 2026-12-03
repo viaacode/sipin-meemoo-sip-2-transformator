@@ -50,7 +50,6 @@ pipeline {
         BASE_IMG = "${getImageFromDockerfile()}"
         BASE_IMG_NAME = "${getBaseImageName()}"
         OC_URL = 'https://c113-e.private.eu-de.containers.cloud.ibm.com:30227'
-        JIRA_URL = 'meemoo.atlassian.net'
         APP_NAME = 'sipin-meemoo-sip-2-transformator'
     }
 
@@ -114,14 +113,6 @@ pipeline {
                     sshCommand remote: remoteInt, command: "cd /opt/sipin-2/ && ./deploy_single.sh $APP_NAME"
                 }
             }
-            post {
-                always {
-                    script {
-                        env.BRANCH_NAME = env.CHANGE_BRANCH
-                    }
-                    jiraSendDeploymentInfo site: "${JIRA_URL}", environmentId: 'int', environmentName: 'int', environmentType: 'testing'
-                }
-            }
         }
 
         stage('Deploy QAS') {
@@ -140,11 +131,6 @@ pipeline {
                     sshCommand remote: remoteQas, command: "cd /opt/sipin-2/ && ./deploy_single.sh $APP_NAME"
                 }
             }
-            post {
-                always {
-                    jiraSendDeploymentInfo site: "${JIRA_URL}", environmentId: 'qas', environmentName: 'qas', environmentType: 'staging'
-                }
-            }
         }
         stage('Deploy PRD') {
             when {
@@ -160,11 +146,6 @@ pipeline {
                         remotePrd.user = SSH_USER
                     }
                     sshCommand remote: remotePrd, command: "cd /opt/sipin-2/ && ./deploy_single.sh $APP_NAME"
-                }
-            }
-            post {
-                always {
-                    jiraSendDeploymentInfo site: "${JIRA_URL}", environmentId: 'prd', environmentName: 'prd', environmentType: 'production'
                 }
             }
         }
@@ -185,7 +166,6 @@ pipeline {
             }
         }
         always {
-            jiraSendBuildInfo site: "${JIRA_URL}"
             container('default') {
                 // Archive tets results
                 script {

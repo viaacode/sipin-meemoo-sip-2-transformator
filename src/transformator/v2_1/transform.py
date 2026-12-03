@@ -1,0 +1,124 @@
+from pathlib import Path
+from typing import Any
+
+import sippy.utils
+import sippy
+
+from .models import premis
+from .descriptive import parse_descriptive
+from .nodes import merge_nodes, build_tree
+from .preservation.premis import (
+    package_entity_id,
+    parse_package_premis,
+    parse_representation_premis,
+)
+from .preservation.events import transform_events, premis_agents
+from .mets.mets import METS, OtherContentInformationType, parse_mets, parse_package_mets
+from .utils import TransformatorError
+
+
+sippy.utils.Config.SET_FIELDS_EXPLICIT = True
+
+SUPPORTED_PROFILES = [
+    OtherContentInformationType.BASIC,
+    OtherContentInformationType.BIBLIOGRAPHIC,
+    OtherContentInformationType.FILM,
+    OtherContentInformationType.MATERIAL_ARTWORK,
+]
+
+
+def transform_sip(unzipped_path: Path) -> dict[str, Any]:
+    sip = transform_to_sippy(unzipped_path)
+    return sip.serialize()
+
+
+def transform_to_sippy(unzipped_path: Path) -> sippy.SIP:
+    """
+    Parse a meemoo SIP given its unzipped path.
+    """
+    mets = parse_mets(unzipped_path.joinpath("METS.xml"))
+    check_supported_profile(mets)
+
+    package = premis.Premis.from_xml(mets.administrative_metadata)
+    representations = {
+        repr_dir: parse_representation_premis_file(repr_dir)
+        for repr_dir in mets.representations
+    }
+
+    return sippy.SIP(
+        mets_type=mets.type,
+        profile=mets.other_content_information_type,
+        entity=transform_objects(mets, package, representations),
+        events=transform_events(package, [package, *representations.values()]),
+        mets_agents=mets.agents,
+        premis_agents=premis_agents(package),
+    )
+
+
+def check_supported_profile(mets: METS) -> None:
+    if mets.other_content_information_type not in SUPPORTED_PROFILES:
+        raise TransformatorError(
+            f"Received SIP with unsupported profile '{mets.other_content_information_type}'."
+        )
+
+
+def parse_representation_premis_file(repr_dir: Path) -> premis.Premis:
+    """
+    Parse the PREMIS file of the representation in `repr_dir`.
+    """
+    return premis.Premis.from_xml(repr_dir / "metadata" / "preservation" / "premis.xml")
+
+
+def transform_objects(
+    mets: METS, package: premis.Premis, representations: dict[Path, premis.Premis]
+) -> sippy.IntellectualEntity:
+    entity_id = package_entity_id(package)
+
+    # Get the objects out of the package premis XML. This includes the
+    # intellectual entity and possibly a carrier representation.
+    #
+    # {
+    #   "uuid-xxx": partial(IntellectualEntity, is_represented_by=...)
+    #   "uuid-yyy": partial(CarrierRepresentation, name=...)
+    # }
+    package_objects = parse_package_premis(package)
+
+    # Get the descriptive metadata for the intellectual entity.
+    #
+    # {
+    #   "uuid-xxx": partial(IntellectualEntity, name=...)
+    # }
+    descriptive_objects = parse_descriptive(mets)
+
+    # Get the representations premis info.
+    #
+    # {
+    #   "uuid-zzz": partial(DigitalRepresentation, name=...)
+    #   "uuid-www": partial(DigitalRepresentation, name=...)
+    # }
+    repr_objects = [
+        parse_representation_premis(p, path) for path, p in representations.items()
+    ]
+
+    # Get the package METS info for the intellectual entity.
+    #
+    # {
+    #   "uuid-xxx": partial(IntellectualEntity, maintainer=...)
+    # }
+    mets_objects = parse_package_mets(mets, entity_id)
+
+    # Merge into one big dict of objects.
+    #
+    # {
+    #   "uuid-xxx": partial(IntellectualEntity, name=..., maintainer=...)
+    #   "uuid-yyy": partial(CarrierRepresentation, name=...)
+    #   "uuid-zzz": partial(DigitalRepresentation, name=...)
+    #   "uuid-www": partial(DigitalRepresentation, name=...)
+    # }
+    nodes = merge_nodes(
+        package_objects,
+        descriptive_objects,
+        mets_objects,
+        *repr_objects,
+    )
+    return build_tree(nodes)

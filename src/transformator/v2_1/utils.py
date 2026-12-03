@@ -1,7 +1,6 @@
-from pathlib import Path
-import xml.etree.ElementTree as ET
-
 from lxml.etree import _Element
+
+import sippy
 
 SIP_VERSION = "2.1"
 
@@ -33,15 +32,12 @@ ns = {
 }
 
 
-def get_sip_profile(unzipped_path: Path) -> str:
-    root_mets_path = unzipped_path.joinpath("METS.xml")
-    mets_root = ET.parse(root_mets_path).getroot()
-    profile = mets_root.get(
-        "{https://DILCIS.eu/XML/METS/CSIPExtensionMETS}OTHERCONTENTINFORMATIONTYPE"
-    )
-    if profile is None:
-        raise TransformatorError("Could not determine profile.")
-    return profile
+def local_identifier(type: str, value: str) -> sippy.LocalIdentifier:
+    """
+    A local identifier of the entity, typed haObj:<type> (e.g. batch, abraham_id).
+    The creator turns the type into its MediaHaven dc_identifier_localids key.
+    """
+    return sippy.LocalIdentifier(type=ns["haObj"] + type, value=value)
 
 
 def xpath_element(element: _Element, path: str) -> _Element:

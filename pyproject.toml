@@ -1,6 +1,6 @@
 [project]
 name = "sipin-meemoo-sip-2-transformator"
-version = "0.1.0"
+version = "0.2.0"
 description = "A service that transforms a meemoo SIP to a SIP.py model."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -10,7 +10,7 @@ dependencies = [
     "meemoo-cloudevents==0.1.0rc3",
     "lxml==5.4.0",
     "pydantic==2.11.7",
-    "sipin-eark-models==0.0.14",
+    "sipin-eark-models==0.0.15",
     "SIP.py==0.1.0",
 ]
 classifiers = [
@@ -27,8 +27,26 @@ dev = [
     "ruff==0.12.1",
 ]
 
+# Lets a plain `uv sync` install the dev extra above; pip uses `pip install ".[dev]"`
+[dependency-groups]
+dev = ["sipin-meemoo-sip-2-transformator[dev]"]
+
 [project.scripts]
 meemoo-sip-transformator = "transformator.cli.cli_transformator:cli_transformator"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv]
+allow-insecure-host = ["do-prd-mvn-01.do.viaa.be"]
+
+[[tool.uv.index]]
+name = "meemoo"
+url = "http://do-prd-mvn-01.do.viaa.be:8081/repository/pypi-all/simple"
 
 [tool.pytest.ini_options]
 minversion = "6.0"

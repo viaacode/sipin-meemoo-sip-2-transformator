@@ -8,7 +8,7 @@ from viaa.observability import logging
 from transformator.services.pulsar import PulsarClient
 import transformator.utils
 
-import _pulsar
+from pulsar.exceptions import Timeout
 
 APP_NAME = "sipin-meemoo-sip-2-transformator"
 
@@ -44,9 +44,7 @@ class EventListener:
         self.log.info(f"Start handling of {subject}.")
 
         unzipped_path = Path(event.get_data()["sip_path"])
-        profile = transformator.utils.get_sip_profile(unzipped_path)
-        transformator_fn = transformator.utils.get_sip_transformator(profile)
-        data = transformator_fn(unzipped_path)
+        data = transformator.utils.transform_sip(unzipped_path)
 
         self.produce_success_event(event.correlation_id, unzipped_path, data)
 
@@ -97,7 +95,7 @@ class EventListener:
         while self.running:
             try:
                 msg = self.pulsar_client.receive()
-            except _pulsar.Timeout:
+            except Timeout:
                 continue
 
             event = PulsarBinding.from_protocol(msg)  # type: ignore

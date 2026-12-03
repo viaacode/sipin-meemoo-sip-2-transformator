@@ -8,7 +8,7 @@ from transformator import utils
 
 def cli_transformator():
     if "--version" in sys.argv:
-        print(f"meemoo-sip-transformator {version('meemoo-sip-transformator')}")
+        print(f"meemoo-sip-transformator {version('sipin-meemoo-sip-2-transformator')}")
         exit()
 
     if len(sys.argv) != 2:
@@ -17,9 +17,7 @@ def cli_transformator():
 
     path = Path(sys.argv[1])
 
-    profile = utils.get_sip_profile(path)
-    transformator_fn = utils.get_sip_transformator(profile)
-    data = transformator_fn(path)
+    data = utils.transform_sip(path)
 
     print(json.dumps(data))
 
